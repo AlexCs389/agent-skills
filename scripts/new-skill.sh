@@ -28,4 +28,12 @@ if [[ -e "$target" ]]; then
   exit 1
 fi
 
-exec npx skills init "$target"
+# npx skills init must run from skills/ with a relative name only.
+# Absolute paths or paths like "skills/name" produce wrong directories
+# and invalid frontmatter (name: skills/name or full path).
+cd "$REPO_ROOT/skills"
+npx skills init "$name"
+
+echo ""
+echo "Created: skills/$name/SKILL.md"
+echo "Next: edit skills/$name/SKILL.md and run ./scripts/install.sh --skill $name -y"
