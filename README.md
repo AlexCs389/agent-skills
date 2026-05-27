@@ -26,11 +26,34 @@ Repositorio personal de [Agent Skills](https://agentskills.io): instrucciones re
 
 ## Skills disponibles
 
-| Skill | Descripción |
-|-------|-------------|
-| `example` | Skill mínimo para validar instalación |
+| Skill | Descripción | Comando |
+|-------|-------------|---------|
+| `example` | Skill mínimo para validar instalación | — |
+| `git` | Genera branch, commit (Conventional Commits) y descripción de PR | `/git-pr` |
 
 Ejecuta `./scripts/list.sh` para ver la lista actualizada con descripciones completas.
+
+### git
+
+Genera **branch**, **mensaje de commit** y **PR** (título + descripción en Markdown) a partir de `git status` y `git diff`.
+
+```bash
+# Instalar
+npx skills add AlexCs389/agent-skills --skill git -g -y
+# o localmente
+./scripts/install.sh --skill git -y
+```
+
+**Uso:** escribe `/git-pr` en el chat del agente. Opciones:
+
+- `/git-pr defaults` — genera directo con valores por defecto (inglés, PR estructurado, commit corto)
+- `/git-pr` — pregunta opcionalmente por contexto extra, idioma, link de Notion/Jira/Linear, etc.
+
+**Genera:**
+
+1. Nombre de branch (`feat/my-feature`)
+2. Mensaje de commit (Conventional Commits)
+3. Título y descripción del PR (Summary, Motivation, Changes, Task)
 
 ## Instalación selectiva
 
@@ -38,10 +61,10 @@ Puedes instalar solo los skills que necesites:
 
 ```bash
 # Un skill
-./scripts/install.sh --skill example -y
+./scripts/install.sh --skill git -y
 
 # Varios skills
-./scripts/install.sh --skill skill-a --skill skill-b -y
+./scripts/install.sh --skill git --skill example -y
 
 # Todos
 ./scripts/install.sh --all -y
@@ -70,7 +93,7 @@ npx skills list -g
 Tus compañeros pueden instalar skills sin clonar el repo:
 
 ```bash
-npx skills add AlexCs389/agent-skills --skill example -g -y
+npx skills add AlexCs389/agent-skills --skill git -g -y
 ```
 
 O clonando el repo:
@@ -109,6 +132,7 @@ La CLI `npx skills` instala en la ruta correcta de cada agente:
 skills/                  # Fuente canónica de skills
   _template/             # Plantilla (no se instala)
   example/               # Skill de ejemplo
+  git/                   # Branch, commit y PR generator
 scripts/
   install.sh             # Instalador global
   list.sh                # Lista skills disponibles
