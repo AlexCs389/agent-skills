@@ -2,9 +2,9 @@
 name: git
 description: >
   Generates git branch name, conventional commit message, and PR title/description from
-  current changes. Uses git status and diff. Optional prompts for context, language, PR
-  format, task links, and commit verbosity. Use when user invokes /git-pr, asks for
-  commit message + branch + PR description, or wants copy-paste git/PR artifacts.
+  all current changes (staged, unstaged, and untracked). Uses git status and diff.
+  Use /git-pr for interactive prompts or /git-pr-defaults for immediate output with
+  defaults. Also activates when user asks for commit message + branch + PR description.
 ---
 
 # Git PR Kit
@@ -17,7 +17,14 @@ Generate three copy-paste artifacts from the current working tree:
 
 ## Trigger
 
-Activate when the user invokes **`/git-pr`** or asks to generate commit, branch, and PR description together.
+Activate on either command (or when the user asks to generate commit, branch, and PR together):
+
+| Command | Behavior |
+|---------|----------|
+| **`/git-pr`** | Interactive — gather git context, **ask all questions**, then generate after the user answers |
+| **`/git-pr-defaults`** | Fast — gather git context and generate immediately with defaults (no questions) |
+
+**Aliases for defaults mode:** `/git-pr defaults`, `/git-pr-defaults`, or user says "defaults" / "skip" / "just generate" alongside `/git-pr-defaults`.
 
 ## Workflow
 
@@ -27,36 +34,85 @@ Run in parallel when possible:
 
 ```bash
 git status
+git status --porcelain
 git diff
 git diff --staged
 git log -5 --oneline
 git branch --show-current
 ```
 
-Prefer **staged diff** for commit/PR intent. If nothing is staged, use unstaged diff and note it in the output.
+Build intent from the **full working tree** — do not prefer staged over unstaged:
 
-### Step 2 — Optional questions (skippable)
+| Source | What it covers |
+|--------|----------------|
+| `git diff --staged` | Tracked files already in the index |
+| `git diff` | Tracked files modified but not staged |
+| `git status` / `--porcelain` | Untracked and renamed files |
 
-Ask **once**, in a single message. The user may answer selectively, say **"defaults"**, or **"skip"** to use all defaults.
+**Untracked files:** `git diff` omits them. For every untracked path in `git status`, read the file (or list directory contents) and treat it like any other change.
 
-| # | Question | Default if skipped |
-|---|----------|-------------------|
-| 1 | Any extra context to consider? (business reason, constraints, rollout notes) | None — rely on git diff only |
-| 2 | PR description format: **structured** (sections) or **descriptive** (prose)? | **structured** |
-| 3 | Language: **English** or **Spanish**? | **English** |
-| 4 | Task link from Notion, Jira, or Linear? (fills matching line in **Task** section) | None — all three lines empty |
-| 5 | Commit message style: **short** (subject only) or **detailed** (subject + body)? | **short** |
+**Combined scope:** staged + unstaged + untracked = one picture. Staging is not required for generation; the user may commit later.
 
-**Rules for questions:**
+Only honor a **staged-only** scope if the user explicitly asks (e.g. "solo staged", "staged only").
 
-- All questions are optional — never block generation if the user wants to proceed immediately.
-- If the user already specified any option in their message, do not re-ask it; apply it and only ask the rest.
-- If the user says "defaults", "skip", "just generate", or similar — skip all questions and use defaults.
-- Do not ask more than one round of questions unless the user initiates another `/git-pr`.
+### Step 2 — Questions (mode-dependent)
+
+#### `/git-pr` — interactive (iterative questionnaire)
+
+After Step 1, run a **one-question-at-a-time interview**. Do **not** generate branch, commit, or PR until all questions are answered.
+
+**Use the AskQuestion tool when available** (Cursor Plan-style UI). Ask **one question per turn**, wait for the answer, then ask the next. Never dump all questions in a single plain-text block.
+
+**Fallback without AskQuestion:** ask one question per chat message; wait for the user's reply before the next.
+
+#### Question sequence
+
+Ask in this order. Skip any question already answered in the user's invocation (e.g. `/git-pr español` → skip language).
+
+| # | ID | AskQuestion prompt | Options |
+|---|-----|-------------------|---------|
+| 1 | `language` | PR and commit language? | English · Spanish |
+| 2 | `pr-format` | PR description format? | Structured (sections) · Descriptive (prose) |
+| 3 | `commit-style` | Commit message style? | Short (subject only) · Detailed (subject + body) |
+| 4 | `extra-context` | Any extra context beyond the diff? | No extra context · Yes, I'll provide it |
+| 5 | `task-link` | Task link (Notion, Jira, Linear)? | No task link · Yes, I'll provide it |
+
+**Open-ended follow-ups (questions 4 and 5 only):**
+
+- If the user picks **"Yes, I'll provide it"** for extra context → ask once in chat for free text (business reason, constraints, rollout). Default to none if they send empty or "skip".
+- If the user picks **"Yes, I'll provide it"** for task link → ask once in chat for the URL. Default to none if empty or "skip".
+
+**AskQuestion call shape (example for question 1):**
+
+```json
+{
+  "title": "Git PR Kit",
+  "questions": [{
+    "id": "language",
+    "prompt": "PR and commit language?",
+    "options": [
+      { "id": "english", "label": "English" },
+      { "id": "spanish", "label": "Spanish" }
+    ]
+  }]
+}
+```
+
+**Interactive rules:**
+
+- **One question per turn** — never combine multiple AskQuestion calls in parallel during the interview.
+- **Always run the full sequence** unless the user pre-answered an item in the invocation.
+- Map option IDs to choices: `english`/`spanish`, `structured`/`descriptive`, `short`/`detailed`, `none`/`provide`.
+- After the last answer (including any open-ended follow-ups), proceed to Step 3.
+- Do not start another round unless the user invokes `/git-pr` again.
+
+#### `/git-pr-defaults` — fast (never ask)
+
+Skip questions entirely. Use all defaults from the table above and go straight to Step 3.
 
 ### Step 3 — Generate outputs
 
-Infer `type`, `scope`, and summary from the diff. Follow [Conventional Commits](https://www.conventionalcommits.org/).
+Infer `type`, `scope`, and summary from the **combined working tree** (staged, unstaged, and untracked). Follow [Conventional Commits](https://www.conventionalcommits.org/).
 
 **Types:** `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `chore`, `build`, `ci`, `style`, `revert`
 
@@ -97,7 +153,17 @@ One line, concise, same language as the PR body.
 
 #### PR description
 
-**Structured (default)** — use this template. Populate **New Files** and **Modified Files** from `git status` and the diff. Classify each path: added → New Files; modified/renamed → Modified Files; deleted → list under Modified Files as `Removed \`path\``.
+**Structured (default)** — use this template. Populate **New Files** and **Modified Files** from `git status` and the diff. Classify each path: added → New Files; modified/renamed → Modified Files; deleted → Modified Files.
+
+**File list rules:**
+
+- **One entry per path** — deduplicate; never list the same file twice.
+- **Summary on the same line** — append an em dash and a brief summary of what changed in that file.
+- Format: ``- `path/to/file` — summary of changes in this file``
+- For new files: ``- `path/to/file` — what was added``
+- For removed files: ``- `path/to/file` — removed (reason if clear from diff)``
+- Omit **New Files** or **Modified Files** subsections when empty.
+- Use backticks around file paths only — not around the summary.
 
 English:
 
@@ -114,18 +180,11 @@ Why this change is needed.
 
 ### New Files
 
-- Added `path/to/file`
+- `app/serializers/user_profile_serializer.rb` — adds public-field serializer for profile responses
 
 ### Modified Files
 
-- Updated `path/to/file`
-- Refactored `path/to/file`
-
-## Task
-
-- Notion:
-- Jira:
-- Linear:
+- `config/routes.rb` — registers GET /users/:id/profile
 ```
 
 Spanish:
@@ -143,41 +202,30 @@ Por qué se necesita este cambio.
 
 ### Archivos nuevos
 
-- Agregado `path/to/file`
+- `app/serializers/user_profile_serializer.rb` — agrega serializer de campos públicos para respuestas de perfil
 
 ### Archivos modificados
 
-- Actualizado `path/to/file`
-- Refactorizado `path/to/file`
-
-## Tarea
-
-- Notion:
-- Jira:
-- Linear:
+- `config/routes.rb` — registra GET /users/:id/profile
 ```
 
 **Task section rules:**
 
-- Always include all three lines (Notion, Jira, Linear).
-- If the user provided a task link, fill **only** the matching line; leave the other two empty after the colon.
+- **Omit the Task section entirely** when the user did not provide a task link.
+- When a link is provided, append a **Task** section with **only** the matching provider line.
 - Infer provider from the URL when possible (notion.so → Notion, atlassian.net/jira → Jira, linear.app → Linear).
 
 **Link format by provider:**
 
 | Provider | Format | Example |
 |----------|--------|---------|
-| **Notion** | `[text](url)` — use page or task title as link text | `- Notion: [Auth refactor spec](https://notion.so/...)` |
-| **Jira** | `[text](url)` — use issue key (and optional short title) as link text | `- Jira: [PROJ-456](https://company.atlassian.net/browse/PROJ-456)` |
-| **Linear** | `[issue-id](url)` | `- Linear: [ENG-123](https://linear.app/team/issue/ENG-123)` |
+| **Notion** | `- Notion: [text](url)` — use page or task title as link text | `- Notion: [Auth refactor spec](https://notion.so/...)` |
+| **Jira** | `- Jira: [text](url)` — use issue key (and optional short title) as link text | `- Jira: [PROJ-456](https://company.atlassian.net/browse/PROJ-456)` |
+| **Linear** | `- Linear: [issue-id](url)` | `- Linear: [ENG-123](https://linear.app/team/issue/ENG-123)` |
 
 - **Notion** and **Jira** must always use markdown links `[text](url)` — never a bare URL.
-- **Linear** keeps the `[issue-id](url)` format above.
 
-- Omit **New Files** or **Modified Files** subsections when empty; do not leave placeholder backticks or brackets in final output.
-- Use backticks around file paths in list items.
-
-**Descriptive (non-default):** 1–2 paragraphs of prose covering summary, motivation, and changes. Still include PR title. Append a **Task** block at the end if a link was provided.
+**Descriptive (non-default):** 1–2 paragraphs of prose covering summary, motivation, and changes. Still include PR title. Append a **Task** section at the end only if a link was provided.
 
 ### Step 4 — Present output
 
@@ -187,15 +235,15 @@ Return all artifacts in **separate fenced code blocks** ready to copy-paste:
 2. `Commit`
 3. `PR` (title on first line, blank line, then description body)
 
-Prefix with a one-line note if nothing was staged or if defaults were used.
+Prefix with a one-line note **only** for `/git-pr-defaults` (e.g. "Se usaron los valores por defecto."). Do **not** warn about missing staging — unstaged and untracked files are in scope by design.
 
 **Do not** run `git commit`, `git checkout -b`, or `gh pr create` unless the user explicitly asks.
 
 ## Examples
 
-### User: `/git-pr` then `defaults`
+### User: `/git-pr-defaults`
 
-Agent runs git commands, skips questions, outputs:
+Agent runs git commands, skips questions, outputs immediately:
 
 ```
 Branch
@@ -208,39 +256,29 @@ PR
 feat(api): add user profile endpoint
 
 ## Summary
-
-Adds a lightweight profile endpoint that returns public user fields only.
-
-## Motivation
-
-The mobile client needs profile data without the full user payload to reduce bandwidth on cold-launch screens.
-
-## Changes
-
-### New Files
-
-- Added `app/controllers/users/profile_controller.rb`
-- Added `app/serializers/user_profile_serializer.rb`
-
-### Modified Files
-
-- Updated `config/routes.rb`
-
-## Task
-
-- Notion:
-- Jira:
-- Linear:
+...
 ```
 
-### User: `/git-pr` with context
+### User: `/git-pr`
 
-User: `/git-pr` → adds context "mobile team needs smaller payload" → Spanish → Linear link → detailed commit
+Agent runs git commands, then starts the interview with **AskQuestion** (one question at a time):
 
-Apply: structured PR in Spanish, detailed commit with body, branch + short PR title aligned with changes.
+1. AskQuestion → language (English / Spanish)
+2. AskQuestion → PR format (Structured / Descriptive)
+3. AskQuestion → commit style (Short / Detailed)
+4. AskQuestion → extra context (No / Yes, I'll provide it) → if Yes, one chat turn for free text
+5. AskQuestion → task link (No / Yes, I'll provide it) → if Yes, one chat turn for URL
+
+Agent **stops after each question** — no Branch/Commit/PR until the interview finishes.
+
+### User completes `/git-pr` interview
+
+User picks Spanish, structured, detailed; provides context "mobile team needs smaller payload" and a Linear link.
+
+Agent generates: structured PR in Spanish, detailed commit with body, branch + title aligned with changes.
 
 ## Boundaries
 
 - Only generates text artifacts; does not mutate git state or open PRs.
 - Does not replace code review — file lists are derived from git status/diff.
-- If the diff is empty, say so and ask what changes to base the output on.
+- If the working tree is clean (no staged, unstaged, or untracked changes), say so and ask what changes to base the output on.

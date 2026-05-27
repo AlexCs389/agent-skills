@@ -29,7 +29,7 @@ Repositorio personal de [Agent Skills](https://agentskills.io): instrucciones re
 | Skill | Descripción | Comando |
 |-------|-------------|---------|
 | `example` | Skill mínimo para validar instalación | — |
-| `git` | Genera branch, commit (Conventional Commits) y descripción de PR | `/git-pr` |
+| `git` | Genera branch, commit (Conventional Commits) y descripción de PR | `/git-pr`, `/git-pr-defaults` |
 
 Ejecuta `./scripts/list.sh` para ver la lista actualizada con descripciones completas.
 
@@ -44,10 +44,14 @@ npx skills add AlexCs389/agent-skills --skill git -g -y
 ./scripts/install.sh --skill git -y
 ```
 
-**Uso:** escribe `/git-pr` en el chat del agente. Opciones:
+**Uso:** dos comandos según lo que necesites:
 
-- `/git-pr defaults` — genera directo con valores por defecto (inglés, PR estructurado, commit corto)
-- `/git-pr` — pregunta opcionalmente por contexto extra, idioma, link de Notion/Jira/Linear, etc.
+| Comando | Comportamiento |
+|---------|----------------|
+| `/git-pr` | **Interactivo** — cuestionario iterativo (como Plan mode): una pregunta a la vez con UI de opciones; genera al terminar |
+| `/git-pr-defaults` | **Rápido** — genera al instante con defaults (inglés, PR estructurado, commit corto, sin Task) |
+
+Alias de defaults: `/git-pr defaults`
 
 **Genera:**
 
